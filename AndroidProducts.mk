@@ -9,6 +9,7 @@ PRODUCT_MAKEFILES := \
     $(LOCAL_DIR)/twrp_RMX3930.mk
 
 COMMON_LUNCH_CHOICES := \
+    twrp_RMX3930-eng \
     twrp_RMX3930-ap2a-user \
     twrp_RMX3930-ap2a-userdebug \
     twrp_RMX3930-ap2a-eng
