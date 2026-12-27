@@ -148,8 +148,10 @@ TW_THEME := portrait_hdpi
 TW_EXTRA_LANGUAGES := true
 TW_DEFAULT_LANGUAGE := zh_CN
 TW_USE_TOOLBOX := true
-TW_INCLUDE_CRYPTO := true
-TW_INCLUDE_CRYPTO_FBE := true
+# FBE decryption pulls in keystore2/APC AIDL libs that are not built in
+# this minimal TWRP vendor_boot tree (ninja: missing android.security.apc toc).
+TW_INCLUDE_CRYPTO := false
+TW_INCLUDE_CRYPTO_FBE := false
 TW_SUPPORT_SC27XX_INPUT_HAPTICS := true
 TW_NO_FLASH_CURRENT_TWRP := true
 TW_DEVICE_VERSION := realme ussi_arm64_full
