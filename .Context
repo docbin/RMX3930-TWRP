@@ -1,0 +1,114 @@
+# TWRP / kexec build continuity context — RMX3930
+
+> Working ledger for the TWRP/kernel-module build. Read before every related task. Keep this file specific to TWRP; do not mix it with the separate ColorOS donor-port project.
+
+## Current objective (2026-12-29)
+
+Generate a **new, genuine, complete Kbuild `Module.symvers`** for the realme C61 RMX3930 kernel in a separate host-side build copy. Only after that file is produced and validated should work proceed to building `kexec_mod.ko`.
+
+The immediate target is Module.symvers only. Do not divert into a broad symbol/export audit or start the external module build yet.
+
+## Device and kernel identity
+
+- Physical device: realme C61 RMX3930.
+- SoC: Unisoc UMS9230H, ARM64.
+- Kernel release: `5.15.189-android13-8-00013-gaa2747a3794a-ab14413887`.
+- Android 16; bootloader unlocked; KernelSU root.
+- This is host-side build work. It does not authorize flashing, loading modules, running kexec, or rebooting.
+
+## Paths and toolchain
+
+Termux:
+- Original kernel source: `~/kexec-build/kernel-src` (**immutable**).
+- Separate build copy: `~/kexec-build/build/kernel_build`.
+- External module source: `~/kexec-build/sources/kexec_mod`.
+- Build logs/artifacts: `~/kexec-build/build/`.
+- Ubuntu proot launcher: `~/kexec-build/proot/enter.sh`.
+- In Ubuntu proot, Termux home is mounted at `/build`; corresponding build tree is `/build/build/kernel_build`.
+- Use Ubuntu Clang 14 at `/usr/bin/clang` (`Ubuntu clang version 14.0.0-1ubuntu1.1`), matching the kernel compile metadata. Do not use Termux Clang 21.1.8.
+- Earlier `apt` inside proot failed with dpkg status Permission denied; do not assume package installation works.
+
+## Hard constraints
+
+1. Never modify `kernel-src/.config` or any file in the original `kernel-src` tree.
+2. All build experiments and generated files stay in `kernel_build` or another separately created build copy.
+3. No `git reset`, `git clean`, `make clean`, or `make mrproper`.
+4. Do not delete old artifacts, source archives, or reports.
+5. Do not fabricate Module.symvers rows or CRCs; do not manually edit CRC values.
+6. Do not manually create `include/generated/autoconf.h`, and do not copy it from the original source tree. Generate it only through the normal Kbuild process.
+7. Do not use `KBUILD_MODPOST_WARN=1` or any option that hides modpost errors.
+8. No flashing, `insmod`, `modprobe`, `kexec`, or reboot without a separate explicit request.
+9. Keep full build logs. Do not pipe build output through `head` in a way that hides the actual failure.
+10. Do not repeat broad audits or rerun long builds blindly. Capture the exact failing command and full error, then make one targeted correction.
+
+## Configuration facts
+
+Original `kernel-src/.config`:
+- `CONFIG_TRIM_UNUSED_KSYMS=y`
+- `CONFIG_MODVERSIONS=y`
+- `CONFIG_KPROBES=y`
+- SHA-256: `16f23cd95d1e128d762798b8843f9a5230f9686bb94c5b2185a73ca883fb5275`.
+- Must remain unchanged.
+
+Build copy `kernel_build/.config` (last reported state; re-hash before changing):
+- `# CONFIG_TRIM_UNUSED_KSYMS is not set`
+- `CONFIG_MODVERSIONS=y`
+- `CONFIG_MODULES=y`
+- `CONFIG_MODULES_USE_ELF_RELA=y`
+- `CONFIG_MODULES_TREE_LOOKUP=y`
+- `# CONFIG_VDSO is not set` was manually introduced by a previous Cline attempt; its necessity is unproven.
+- Earlier reported SHA-256: `5882e85d234ab7c850aa5ff11856f0bacb331b2362c7917d04bc597dfd65b325`; this may be stale. Always record the live hash before any further config change.
+- There were reportedly 14 differences from the original config; the complete diff was not captured.
+- Do not change `CONFIG_VDSO` or other options without a specific error-based reason and a backup.
+
+## Existing old symvers artifacts — preserve unchanged
+
+GitHub Actions `kernel-vmlinux`, run `52272580595`:
+- Artifact ZIP SHA-256: `e10fb0efb48209c5e7e1b82440c1dbaf3f2a7f2b6ee8a9aa8e6e42cee58d7408`.
+- `vmlinux.symvers`: 11,529 bytes, 224 lines, SHA-256 `6c88efa859ecb8326c0d2a459b581a8af451dace9cd9a85907e9d0a2c63ed35f`.
+- `System.map` SHA-256: `9f63de732b17e93d65d92ae9e7118259aa20617fa86fb7b0b1c32db8a4afff53`.
+- Five copies of the old symvers file were byte-identical:
+  1. `~/kexec-build/artifacts/github-actions-52252458473/extracted/vmlinux.symvers`
+  2. `~/kexec-build/gh-artifacts/kernel-vmlinux-52272580595/vmlinux.symvers`
+  3. `~/kexec-build/user/ko_build/vmlinux.symvers`
+  4. `~/kexec-build/server-artifacts-audit/downloaded/vmlinux.symvers`
+  5. `~/kexec-build/kernel-src/kernel/Module.symvers`
+- Do not overwrite or treat these 224-line artifacts as the new complete build result.
+
+## Thirteen symbols of interest
+
+`register_kprobe`, `unregister_kprobe`, `kallsyms_lookup_name`, `irq_to_desc`, `smp_call_function`, `nr_irqs`, `cpu_bit_bitmap`, `cpu_number`, `irq_set_irqchip_state`, `cpu_hotplug_enable`, `remove_cpu`, `device_shutdown`, `syscore_shutdown`.
+
+Prior Cline reports claim all 13 are GLOBAL in vmlinux/System.map but none appear in the old 224-line symvers. A corrected report said zero of 13 have `__ksymtab_*` entries in that old vmlinux; an earlier contrary statement was acknowledged as an error. Remember: GLOBAL does not imply EXPORT_SYMBOL. System.map alone is insufficient to establish export status. This symbol analysis is secondary until a new Module.symvers is generated.
+
+## Current build-copy state and blockers (last reported 2026-12-29)
+
+- `scripts/mod/modpost`, `scripts/kconfig/conf`, `scripts/basic/fixdep` exist.
+- `include/config/auto.conf` exists.
+- `include/generated/autoksyms.h` exists.
+- `include/generated/autoconf.h` is missing. This is a key blocker; do not synthesize it manually.
+- Build-copy `.config` exists; `CONFIG_MODULES=y`, `CONFIG_MODVERSIONS=y`, and `CONFIG_TRIM_UNUSED_KSYMS` is disabled in the reported generated config.
+- LLVM utilities appear as symlinks under `/usr/bin` (`llvm-ar`, `llvm-nm`, `llvm-objdump`, etc.), but actual command availability through the proot environment was not proven. A previous `make modules_prepare` failed with `llvm-objdump: not found` despite a symlink.
+- A previous `make modules` in the build copy failed. Reported issues included a `bcmp` link failure in `scripts/kconfig/confdata.c`, `missing-syscalls`, and VDSO/signal compilation errors. The complete untruncated log and exact root cause were not captured.
+- A previous `make prepare` in proot ran with a 30-second timeout and timed out; afterward no make/proot process remained and `autoconf.h` was still absent. This does not establish that the build is impossible; the exact failure/timeout cause is unknown.
+- Do not rerun a long build blindly. First capture the exact command, proot PATH/tool resolution, and complete `make prepare V=1` log with a sensible timeout, while preserving the current config hash and all existing files. Then fix the specific demonstrated failure and continue normal Kbuild generation.
+
+## Correct build semantics
+
+- `make modules_prepare` alone does not generate a complete Module.symvers when `CONFIG_MODVERSIONS=y`; a real kernel build reaching modpost is required.
+- Root kernel-tree build: run top-level `make ... modules` without `M=`.
+- External module build: separately run `make -C <kernel-build-tree> M=<external-module-dir> modules`.
+- Previous command `make ARCH=arm64 LLVM=1 modules M=/build/build/kernel_build` was wrong: `M=` is for an external module directory, not the kernel tree.
+- Do not use `make menuconfig`; it is interactive. `olddefconfig` is non-interactive if genuinely needed.
+- Do not use `gen_autoksyms.sh` as a substitute for modpost or CRC generation.
+
+## Working protocol
+
+- Keep the scope narrow: generate the new genuine Module.symvers, validate it, then proceed to the external module only after confirmation.
+- Do not ask the user to repeat facts already in this file.
+- Avoid repetitive audits and generic status prompts. Prefer one consolidated, executable next step and one targeted fix per proven error.
+- Distinguish confirmed facts from assumptions and stale reports.
+- Log every command, exit code, relevant config hash, output artifact path, file size, line count, and SHA-256.
+- Preserve all existing artifacts and backups.
+- Update this ledger after meaningful changes, recording proposed/applied/tested/committed states separately.
+- This is a continuity record, not proof that any build step succeeded. Actual logs and artifacts are the evidence.
